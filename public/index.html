@@ -1,0 +1,73 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Kaoru AI</title>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+<style>
+:root{--bg:#fff;--ink:#07080a;--mute:#626873;--glass:rgba(255,255,255,.45);--edge:rgba(0,0,0,.09);--shine:rgba(255,255,255,.95);--a:#8fd8ff;--b:#c9b6ff;color-scheme:light}
+:root[data-t=dark]{--bg:#000;--ink:#f5f7fa;--mute:#959ca8;--glass:rgba(255,255,255,.07);--edge:rgba(255,255,255,.14);--shine:rgba(255,255,255,.28);--a:#0a5c86;--b:#40257d;color-scheme:dark}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+body{font:15px/1.6 Sora,system-ui,sans-serif;background:var(--bg);color:var(--ink);height:100dvh;overflow:hidden}
+.blob{position:fixed;width:55vmax;aspect-ratio:1;background:var(--a);filter:blur(60px);opacity:.6;border-radius:42% 58% 63% 37%/45% 40% 60% 55%;animation:flow 18s ease-in-out infinite alternate;top:-20vmax;left:-15vmax}
+.blob+.blob{background:var(--b);top:auto;left:auto;right:-20vmax;bottom:-22vmax;animation-delay:-9s}
+@keyframes flow{to{transform:translate(8vw,6vh) rotate(70deg);border-radius:60% 40% 35% 65%/55% 62% 38% 45%}}
+@media(prefers-reduced-motion:reduce){.blob{animation:none}}
+.glass{background:var(--glass);border:1px solid var(--edge);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 1px 1px 1px var(--shine),inset -1px -1px 2px var(--shine),0 18px 50px rgba(0,0,0,.12)}
+main{position:relative;height:100%;max-width:780px;margin:auto;padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+header,form#send{display:flex;gap:8px;align-items:center;padding:8px;border-radius:99px}
+header b{flex:1;padding-left:12px;font-size:17px}
+button,.pick{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--edge);background:var(--glass);border-radius:99px;padding:8px 15px;box-shadow:inset 1px 1px 1px var(--shine)}
+button:disabled{opacity:.4;cursor:wait}.primary{background:var(--ink);color:var(--bg)}
+input{font:inherit;color:inherit;width:100%;min-width:0;background:var(--glass);border:1px solid var(--edge);border-radius:99px;padding:12px 18px;font-size:16px}
+:focus-visible,.pick:focus-within{outline:2px solid #2997ff;outline-offset:2px}
+#login{margin:auto;width:100%;max-width:360px;padding:30px 24px;border-radius:36px;display:grid;gap:12px;text-align:center}
+h1{font-size:34px;line-height:1.2}p{color:var(--mute)}
+#log{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:4px}
+.msg{max-width:85%;padding:11px 17px;border-radius:24px;white-space:pre-wrap;overflow-wrap:anywhere;align-self:flex-start;flex-shrink:0}
+.me{align-self:flex-end;border-bottom-right-radius:8px}.msg img{display:block;max-width:100%;max-height:260px;border-radius:16px}
+#prev{align-self:flex-start;height:72px;border-radius:16px}
+.pick input{position:absolute;opacity:0;width:1px}
+</style></head><body>
+<div class="blob"></div><div class="blob"></div>
+<main>
+<header class="glass"><b>Kaoru AI</b><button id="theme">Ganti tema</button><button id="out" hidden>Keluar</button></header>
+<form id="login" class="glass" hidden><h1>Kaoru AI</h1><p>Masuk untuk mulai mengobrol.</p>
+<input name="user" type="email" placeholder="Email" autocomplete="username" required>
+<input name="pass" type="password" placeholder="Kata sandi" autocomplete="current-password" required>
+<div id="ts"></div><button class="primary">Masuk</button><p id="err" role="alert"></p></form>
+<div id="log" hidden aria-live="polite"></div>
+<img id="prev" hidden alt="Foto terpilih">
+<form id="send" class="glass" hidden><label class="pick" aria-label="Unggah foto">＋<input id="file" type="file" accept="image/jpeg,image/png,image/webp"></label>
+<input id="text" placeholder="Tanya Kaoru…" autocomplete="off"><button class="primary">Kirim</button></form>
+</main>
+<script>
+const $=s=>document.querySelector(s),root=document.documentElement,mq=matchMedia('(prefers-color-scheme: dark)');
+let saved;try{saved=localStorage.t}catch{}
+const setT=d=>root.dataset.t=d?'dark':'light';setT(saved?saved==='dark':mq.matches);
+mq.onchange=e=>{if(!saved)setT(e.matches)};
+$('#theme').onclick=()=>{setT(root.dataset.t!=='dark');saved=root.dataset.t;try{localStorage.t=saved}catch{}};
+let history=[],photo='',widget;
+async function api(path,body){const r=await fetch('/api/'+path,body&&{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+const d=await r.json().catch(()=>({}));if(!r.ok){if(r.status===401&&path!=='login')show(false);throw Error(d.error||'Server bermasalah. Coba lagi.')}return d}
+function show(ok){$('#login').hidden=ok;for(const s of['#log','#send','#out'])$(s).hidden=!ok;if(!ok)renderTs()}
+async function renderTs(){if(widget!==undefined)return;const c=await api('config');
+(function wait(){if(!window.turnstile)return setTimeout(wait,100);if(widget===undefined)widget=turnstile.render('#ts',{sitekey:c.siteKey,size:'flexible'})})()}
+$('#login').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target),b=e.submitter;b.disabled=true;$('#err').textContent='';
+try{await api('login',{user:f.get('user'),pass:f.get('pass'),token:f.get('cf-turnstile-response')});e.target.reset();show(true)}
+catch(x){$('#err').textContent=x.message}finally{b.disabled=false;if(widget!==undefined)turnstile.reset(widget)}};
+$('#out').onclick=async()=>{await api('logout',{});location.reload()};
+function add(text,me,img){const d=document.createElement('div');d.className='msg glass'+(me?' me':'');
+if(img){const i=new Image();i.src=img;i.alt='Foto unggahan';d.append(i)}d.append(text);$('#log').append(d);d.scrollIntoView();return d}
+function clearPhoto(){photo='';$('#prev').hidden=true;$('#file').value=''}
+$('#prev').onclick=clearPhoto;
+$('#file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(file.size>5e6){alert('Ukuran foto maksimal 5 MB.');return clearPhoto()}
+const btn=$('#send button');btn.disabled=true;
+try{const s=await api('sign',{}),f=new FormData();for(const k in s.fields)f.append(k,s.fields[k]);f.append('file',file);
+const r=await fetch(s.url,{method:'POST',body:f}),d=await r.json();if(!r.ok)throw Error(d.error.message);
+photo=d.secure_url;$('#prev').src=photo;$('#prev').hidden=false}catch(x){alert('Foto gagal diunggah: '+x.message);clearPhoto()}finally{btn.disabled=false}};
+$('#send').onsubmit=async e=>{e.preventDefault();const text=$('#text').value.trim(),btn=e.submitter||$('#send button');if((!text&&!photo)||btn.disabled)return;
+const content=photo?[{type:'text',text:text||'Jelaskan foto ini.'},{type:'image_url',image_url:{url:photo}}]:text;
+add(text,true,photo);history.push({role:'user',content});$('#text').value='';clearPhoto();btn.disabled=true;const wait=add('Kaoru sedang mengetik…');
+try{const d=await api('chat',{messages:history.slice(-12)});wait.textContent=d.reply;history.push({role:'assistant',content:d.reply})}
+catch(x){wait.textContent=x.message;history.pop()}finally{btn.disabled=false;wait.scrollIntoView()}};
+api('me').then(()=>show(true),()=>show(false));
+</script></body></html>
