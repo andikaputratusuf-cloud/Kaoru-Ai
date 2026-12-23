@@ -32,7 +32,8 @@ export default {
           body: JSON.stringify({ email: body.user, password: body.pass }),
         });
         if (!reg.ok) return json({ error: 'Pendaftaran gagal. Cek email, pakai kata sandi lebih panjang, atau coba lagi nanti.' }, 400);
-        return json({ message: 'Cek email kamu untuk konfirmasi, lalu masuk.' });
+        const made = await reg.json();
+        return json({ message: made.access_token ? 'Akun dibuat. Silakan masuk.' : 'Cek email kamu untuk konfirmasi, lalu masuk.' });
       }
       const auth = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
         method: 'POST',
