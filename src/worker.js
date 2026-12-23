@@ -17,7 +17,7 @@ export default {
     if (req.method === 'POST' && req.headers.get('origin') !== url.origin) return json({ error: 'Ditolak.' }, 403);
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
 
-    if (path === '/api/login' && req.method === 'POST') {
+    if ((path === '/api/login' || path === '/api/register') && req.method === 'POST') {
       const ip = req.headers.get('cf-connecting-ip') || 'lokal';
       if (!(await env.LIMITER.limit({ key: ip })).success) return json({ error: 'Terlalu banyak percobaan. Tunggu 1 menit.' }, 429);
       const v = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -25,6 +25,15 @@ export default {
         body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: body.token || '', remoteip: ip }),
       }).then(r => r.json());
       if (!v.success) return json({ error: 'Verifikasi keamanan gagal. Coba lagi.' }, 403);
+      if (path === '/api/register') {
+        const reg = await fetch(`${env.SUPABASE_URL}/auth/v1/signup`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', apikey: env.SUPABASE_ANON_KEY },
+          body: JSON.stringify({ email: body.user, password: body.pass }),
+        });
+        if (!reg.ok) return json({ error: 'Pendaftaran gagal. Cek email, pakai kata sandi lebih panjang, atau coba lagi nanti.' }, 400);
+        return json({ message: 'Cek email kamu untuk konfirmasi, lalu masuk.' });
+      }
       const auth = await fetch(`${env.SUPABASE_URL}/auth/v1/token?grant_type=password`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', apikey: env.SUPABASE_ANON_KEY },
